@@ -9,7 +9,11 @@ namespace ha::domain
 enum class ErrorCode : std::uint8_t
 {
     kInvalidDeviceId,
-    kDeviceCommunicationFailed
+    kDeviceCommunicationFailed,
+    kDeviceUnreachable,
+    kDeviceTimeout,
+    kInvalidDeviceResponse,
+    kInvalidConfiguration
 };
 
 class Error
