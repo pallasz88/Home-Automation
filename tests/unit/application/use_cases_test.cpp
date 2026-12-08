@@ -3,18 +3,21 @@
 #include "ha/application/list_devices.hpp"
 #include "ha/application/turn_off_device.hpp"
 #include "ha/application/turn_on_device.hpp"
+#include "ha/domain/device_id.hpp"
 #include "ha/domain/device_measurements.hpp"
 #include "ha/domain/error.hpp"
+#include "ha/domain/power_meter.hpp"
 #include "ha/domain/quantities.hpp"
 #include "ha/domain/result.hpp"
 #include "ha/domain/switch.hpp"
 
-#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <tl/expected.hpp>
 
 #include <chrono>
+#include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace ha::application
@@ -22,57 +25,18 @@ namespace ha::application
 namespace
 {
 
-using ha::domain::Amperes;
 using ha::domain::AutoOff;
-using ha::domain::Celsius;
 using ha::domain::DeviceId;
 using ha::domain::DeviceMeasurements;
 using ha::domain::Error;
 using ha::domain::ErrorCode;
-using ha::domain::Hertz;
 using ha::domain::IPowerMeter;
 using ha::domain::ISwitch;
 using ha::domain::Result;
 using ha::domain::SwitchState;
 using ha::domain::Timestamp;
-using ha::domain::Volts;
 using ha::domain::WattHours;
 using ha::domain::Watts;
-using testing::_;
-using testing::Return;
-
-class MockSwitch final : public ISwitch
-{
-public:
-    MOCK_METHOD(Result<SwitchState>, turnOn, (std::optional<AutoOff>), (override));
-    MOCK_METHOD(Result<SwitchState>, turnOff, (), (override));
-    MOCK_METHOD(Result<SwitchState>, status, (), (override));
-};
-
-class MockPowerMeter final : public IPowerMeter
-{
-public:
-    MOCK_METHOD(Result<DeviceMeasurements>, measurements, (), (override));
-};
-
-class MockDeviceCatalog final : public IDeviceCatalog
-{
-public:
-    MOCK_METHOD(std::vector<DeviceId>, listDevices, (), (const, override));
-};
-
-auto makeMeasurements() -> DeviceMeasurements
-{
-    return DeviceMeasurements{
-        Watts{0.0},
-        Volts{230.0},
-        Amperes{0.0},
-        Hertz{50.0},
-        WattHours{12500.0},
-        Celsius{45.0},
-        Timestamp{std::chrono::seconds{1}},
-    };
-}
 
 template <typename T> auto makeCommunicationFailure() -> Result<T>
 {
@@ -80,29 +44,182 @@ template <typename T> auto makeCommunicationFailure() -> Result<T>
         Error{ErrorCode::kDeviceCommunicationFailed, "Device communication failed"})};
 }
 
+class FakeSwitch final : public ISwitch
+{
+public:
+    FakeSwitch() = default;
+
+    ~FakeSwitch() override
+    {
+        if (destructionObserved_ != nullptr)
+        {
+            *destructionObserved_ = true;
+        }
+    }
+
+    FakeSwitch(const FakeSwitch &) = delete;
+    auto operator=(const FakeSwitch &) -> FakeSwitch & = delete;
+    FakeSwitch(FakeSwitch &&) = delete;
+    auto operator=(FakeSwitch &&) -> FakeSwitch & = delete;
+
+    auto turnOn(std::optional<AutoOff> autoOff) -> Result<SwitchState> override
+    {
+        receivedAutoOff_ = autoOff;
+        if (failedTurnOn_)
+        {
+            return makeCommunicationFailure<SwitchState>();
+        }
+        return Result<SwitchState>{SwitchState::kOn};
+    }
+
+    auto turnOff() -> Result<SwitchState> override
+    {
+        if (failedTurnOff_)
+        {
+            return makeCommunicationFailure<SwitchState>();
+        }
+        return Result<SwitchState>{SwitchState::kOff};
+    }
+
+    auto status() -> Result<SwitchState> override
+    {
+        ++statusCalls_;
+        if (failedStatus_)
+        {
+            return makeCommunicationFailure<SwitchState>();
+        }
+        return Result<SwitchState>{SwitchState::kOn};
+    }
+
+    void setTurnOnFailure(bool failed) noexcept
+    {
+        failedTurnOn_ = failed;
+    }
+
+    void setTurnOffFailure(bool failed) noexcept
+    {
+        failedTurnOff_ = failed;
+    }
+
+    void setStatusFailure(bool failed) noexcept
+    {
+        failedStatus_ = failed;
+    }
+
+    [[nodiscard]] auto receivedAutoOff() const noexcept -> std::optional<AutoOff>
+    {
+        return receivedAutoOff_;
+    }
+
+    [[nodiscard]] auto statusCalls() const noexcept -> int
+    {
+        return statusCalls_;
+    }
+
+    void observeDestruction(bool &observed) noexcept
+    {
+        destructionObserved_ = &observed;
+    }
+
+private:
+    std::optional<AutoOff> receivedAutoOff_;
+    bool failedTurnOn_{false};
+    bool failedTurnOff_{false};
+    bool failedStatus_{false};
+    int statusCalls_{0};
+    bool *destructionObserved_{nullptr};
+};
+
+class FakePowerMeter final : public IPowerMeter
+{
+public:
+    FakePowerMeter() = default;
+
+    ~FakePowerMeter() override
+    {
+        if (destructionObserved_ != nullptr)
+        {
+            *destructionObserved_ = true;
+        }
+    }
+
+    FakePowerMeter(const FakePowerMeter &) = delete;
+    auto operator=(const FakePowerMeter &) -> FakePowerMeter & = delete;
+    FakePowerMeter(FakePowerMeter &&) = delete;
+    auto operator=(FakePowerMeter &&) -> FakePowerMeter & = delete;
+
+    auto measurements() -> Result<DeviceMeasurements> override
+    {
+        ++calls_;
+        if (failed_)
+        {
+            return makeCommunicationFailure<DeviceMeasurements>();
+        }
+        return Result<DeviceMeasurements>{measurement_};
+    }
+
+    void setMeasurement(DeviceMeasurements measurement)
+    {
+        measurement_ = measurement;
+    }
+
+    void setFailure(bool failed) noexcept
+    {
+        failed_ = failed;
+    }
+
+    [[nodiscard]] auto calls() const noexcept -> int
+    {
+        return calls_;
+    }
+
+    void observeDestruction(bool &observed) noexcept
+    {
+        destructionObserved_ = &observed;
+    }
+
+private:
+    DeviceMeasurements measurement_{};
+    bool failed_{false};
+    int calls_{0};
+    bool *destructionObserved_{nullptr};
+};
+
+class FakeDeviceCatalog final : public IDeviceCatalog
+{
+public:
+    [[nodiscard]] auto listDevices() const -> std::vector<DeviceId> override
+    {
+        return devices_;
+    }
+
+    void setDevices(std::vector<DeviceId> devices)
+    {
+        devices_ = std::move(devices);
+    }
+
+private:
+    std::vector<DeviceId> devices_;
+};
+
 TEST(TurnOnDevice, SwitchSucceeds_ReturnsVerifiedStateAndForwardsAutoOff)
 {
-    MockSwitch kSwitch;
-    const AutoOff kAutoOff{std::chrono::seconds{1800}};
-    EXPECT_CALL(kSwitch, turnOn(_))
-        .WillOnce(
-            [&kAutoOff](std::optional<AutoOff> receivedAutoOff)
-            {
-                EXPECT_EQ(receivedAutoOff, kAutoOff);
-                return Result<SwitchState>{SwitchState::kOn};
-            });
+    FakeSwitch kSwitch;
+    constexpr int kAutoOffSeconds{1800};
+    const AutoOff kAutoOff{std::chrono::seconds{kAutoOffSeconds}};
     const TurnOnDevice kUseCase{kSwitch};
 
     const auto kResult = kUseCase.execute(kAutoOff);
 
     ASSERT_TRUE(kResult.hasValue());
     EXPECT_EQ(*kResult, SwitchState::kOn);
+    EXPECT_EQ(kSwitch.receivedAutoOff(), kAutoOff);
 }
 
 TEST(TurnOnDevice, SwitchFails_PropagatesTypedError)
 {
-    MockSwitch kSwitch;
-    EXPECT_CALL(kSwitch, turnOn(_)).WillOnce(Return(makeCommunicationFailure<SwitchState>()));
+    FakeSwitch kSwitch;
+    kSwitch.setTurnOnFailure(true);
     const TurnOnDevice kUseCase{kSwitch};
 
     const auto kResult = kUseCase.execute(std::nullopt);
@@ -113,8 +230,7 @@ TEST(TurnOnDevice, SwitchFails_PropagatesTypedError)
 
 TEST(TurnOffDevice, SwitchSucceeds_ReturnsVerifiedState)
 {
-    MockSwitch kSwitch;
-    EXPECT_CALL(kSwitch, turnOff()).WillOnce(Return(Result<SwitchState>{SwitchState::kOff}));
+    FakeSwitch kSwitch;
     const TurnOffDevice kUseCase{kSwitch};
 
     const auto kResult = kUseCase.execute();
@@ -123,14 +239,25 @@ TEST(TurnOffDevice, SwitchSucceeds_ReturnsVerifiedState)
     EXPECT_EQ(*kResult, SwitchState::kOff);
 }
 
+TEST(TurnOffDevice, SwitchFails_PropagatesTypedError)
+{
+    FakeSwitch kSwitch;
+    kSwitch.setTurnOffFailure(true);
+    const TurnOffDevice kUseCase{kSwitch};
+
+    const auto kResult = kUseCase.execute();
+
+    ASSERT_FALSE(kResult.hasValue());
+    EXPECT_EQ(kResult.error().code(), ErrorCode::kDeviceCommunicationFailed);
+}
+
 TEST(GetDeviceStatus, BothPortsSucceed_ReturnsCombinedStatus)
 {
-    MockSwitch kSwitch;
-    MockPowerMeter kPowerMeter;
-    const auto kMeasurements = makeMeasurements();
-    EXPECT_CALL(kSwitch, status()).WillOnce(Return(Result<SwitchState>{SwitchState::kOn}));
-    EXPECT_CALL(kPowerMeter, measurements())
-        .WillOnce(Return(Result<DeviceMeasurements>{kMeasurements}));
+    FakeSwitch kSwitch;
+    FakePowerMeter kPowerMeter;
+    auto kMeasurements = DeviceMeasurements{};
+    kMeasurements.activePower_ = Watts{0.0};
+    kPowerMeter.setMeasurement(kMeasurements);
     const GetDeviceStatus kUseCase{kSwitch, kPowerMeter};
 
     const auto kResult = kUseCase.execute();
@@ -142,25 +269,23 @@ TEST(GetDeviceStatus, BothPortsSucceed_ReturnsCombinedStatus)
 
 TEST(GetDeviceStatus, SwitchFails_PropagatesTypedError)
 {
-    MockSwitch kSwitch;
-    MockPowerMeter kPowerMeter;
-    EXPECT_CALL(kSwitch, status()).WillOnce(Return(makeCommunicationFailure<SwitchState>()));
-    EXPECT_CALL(kPowerMeter, measurements()).Times(0);
+    FakeSwitch kSwitch;
+    FakePowerMeter kPowerMeter;
+    kSwitch.setStatusFailure(true);
     const GetDeviceStatus kUseCase{kSwitch, kPowerMeter};
 
     const auto kResult = kUseCase.execute();
 
     ASSERT_FALSE(kResult.hasValue());
     EXPECT_EQ(kResult.error().code(), ErrorCode::kDeviceCommunicationFailed);
+    EXPECT_EQ(kPowerMeter.calls(), 0);
 }
 
 TEST(GetDeviceStatus, MeasurementFails_PropagatesTypedError)
 {
-    MockSwitch kSwitch;
-    MockPowerMeter kPowerMeter;
-    EXPECT_CALL(kSwitch, status()).WillOnce(Return(Result<SwitchState>{SwitchState::kOn}));
-    EXPECT_CALL(kPowerMeter, measurements())
-        .WillOnce(Return(makeCommunicationFailure<DeviceMeasurements>()));
+    FakeSwitch kSwitch;
+    FakePowerMeter kPowerMeter;
+    kPowerMeter.setFailure(true);
     const GetDeviceStatus kUseCase{kSwitch, kPowerMeter};
 
     const auto kResult = kUseCase.execute();
@@ -171,23 +296,26 @@ TEST(GetDeviceStatus, MeasurementFails_PropagatesTypedError)
 
 TEST(GetEnergyMeasurements, MeasurementSucceeds_ReturnsEnergyAndTimestamp)
 {
-    MockPowerMeter kPowerMeter;
-    EXPECT_CALL(kPowerMeter, measurements())
-        .WillOnce(Return(Result<DeviceMeasurements>{makeMeasurements()}));
+    FakePowerMeter kPowerMeter;
+    constexpr double kEnergyWattHours{12500.0};
+    auto kMeasurements = DeviceMeasurements{};
+    kMeasurements.totalEnergy_ = WattHours{kEnergyWattHours};
+    constexpr int kObservationSeconds{1};
+    kMeasurements.observedAt_ = Timestamp{std::chrono::seconds{kObservationSeconds}};
+    kPowerMeter.setMeasurement(kMeasurements);
     const GetEnergyMeasurements kUseCase{kPowerMeter};
 
     const auto kResult = kUseCase.execute();
 
     ASSERT_TRUE(kResult.hasValue());
-    EXPECT_EQ(kResult->totalEnergy_.value(), 12500.0);
-    EXPECT_EQ(kResult->observedAt_, Timestamp{std::chrono::seconds{1}});
+    EXPECT_EQ(kResult->totalEnergy_.value(), kEnergyWattHours);
+    EXPECT_EQ(kResult->observedAt_, Timestamp{std::chrono::seconds{kObservationSeconds}});
 }
 
 TEST(GetEnergyMeasurements, MeasurementFails_PropagatesTypedError)
 {
-    MockPowerMeter kPowerMeter;
-    EXPECT_CALL(kPowerMeter, measurements())
-        .WillOnce(Return(makeCommunicationFailure<DeviceMeasurements>()));
+    FakePowerMeter kPowerMeter;
+    kPowerMeter.setFailure(true);
     const GetEnergyMeasurements kUseCase{kPowerMeter};
 
     const auto kResult = kUseCase.execute();
@@ -198,16 +326,33 @@ TEST(GetEnergyMeasurements, MeasurementFails_PropagatesTypedError)
 
 TEST(ListDevices, CatalogContainsDevice_ReturnsItsIdentifier)
 {
-    MockDeviceCatalog kCatalog;
+    FakeDeviceCatalog kCatalog;
     const auto kIdResult = ha::domain::makeDeviceId("boiler");
     ASSERT_TRUE(kIdResult.hasValue());
-    EXPECT_CALL(kCatalog, listDevices()).WillOnce(Return(std::vector<DeviceId>{*kIdResult}));
+    kCatalog.setDevices(std::vector<DeviceId>{*kIdResult});
     const ListDevices kUseCase{kCatalog};
 
     const auto kDevices = kUseCase.execute();
 
     ASSERT_EQ(kDevices.size(), 1);
     EXPECT_EQ(kDevices.front().value(), "boiler");
+}
+
+TEST(DevicePorts, DestroyedThroughInterface_InvokesDerivedDestructor)
+{
+    bool kSwitchDestroyed{false};
+    bool kPowerMeterDestroyed{false};
+    {
+        auto kSwitch = std::make_unique<FakeSwitch>();
+        auto kPowerMeter = std::make_unique<FakePowerMeter>();
+        kSwitch->observeDestruction(kSwitchDestroyed);
+        kPowerMeter->observeDestruction(kPowerMeterDestroyed);
+        const std::unique_ptr<ISwitch> kSwitchPort{std::move(kSwitch)};
+        const std::unique_ptr<IPowerMeter> kPowerMeterPort{std::move(kPowerMeter)};
+    }
+
+    EXPECT_TRUE(kSwitchDestroyed);
+    EXPECT_TRUE(kPowerMeterDestroyed);
 }
 
 } // namespace
