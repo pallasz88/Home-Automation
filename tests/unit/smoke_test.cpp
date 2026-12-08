@@ -2,5 +2,5 @@
 
 TEST(ProjectSmoke, FrameworkRuns_TestPasses)
 {
-    EXPECT_FALSE(true);
+    EXPECT_TRUE(true);
 }
