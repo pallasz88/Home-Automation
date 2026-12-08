@@ -13,7 +13,7 @@
         "cpp-httplib/0.18.1#1648db5218b5cf40c633614e15fc1ed6%1729314392.112"
     ],
     "build_requires": [
-        "pkgconf/2.1.0#27f44583701117b571307cf5b5fe5605%1701537936.436",
+        "pkgconf/2.1.0#21f96520faf7660b99f872e956d2ac13",
         "ninja/1.12.1#fd583651bf0c6a901943495d49878803%1724079877.609",
         "meson/1.2.2#21b73818ba96d9eea465b310b5bbc993%1726730120.212",
         "m4/1.4.19#b38ced39a01e31fef5435bc634461fd2%1700758725.451",
@@ -22,5 +22,6 @@
         "automake/1.16.5#058bda3e21c36c9aa8425daf3c1faf50%1688481772.751",
         "autoconf/2.71#f9307992909d7fb3df459340f1932809%1711983104.648"
     ],
-    "python_requires": []
+    "python_requires": [],
+    "config_requires": []
 }
