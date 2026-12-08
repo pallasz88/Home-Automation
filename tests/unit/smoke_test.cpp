@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-TEST(ProjectSmokeTest, TestFrameworkRuns)
+TEST(ProjectSmoke, FrameworkRuns_TestPasses)
 {
-    EXPECT_TRUE(true);
+    EXPECT_FALSE(true);
 }
