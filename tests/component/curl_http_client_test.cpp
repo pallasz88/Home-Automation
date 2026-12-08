@@ -149,5 +149,17 @@ TEST_F(CurlHttpClientComponentTest, InvalidTimeouts_ReturnTypedConfigurationErro
     EXPECT_EQ(kResponse.error().code(), domain::ErrorCode::kInvalidConfiguration);
 }
 
+TEST_F(CurlHttpClientComponentTest, ConnectionRefused_ReturnsTypedUnreachableError)
+{
+    const auto kClient = CurlHttpClient{};
+    auto kRequest = request("/get");
+    kRequest.url_ = "http://127.0.0.1:1/";
+
+    const auto kResponse = kClient.send(kRequest);
+
+    ASSERT_FALSE(kResponse.hasValue());
+    EXPECT_EQ(kResponse.error().code(), domain::ErrorCode::kDeviceUnreachable);
+}
+
 } // namespace
 } // namespace ha::infrastructure
