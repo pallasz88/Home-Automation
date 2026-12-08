@@ -1,21 +1,21 @@
 #include "ha/infrastructure/device_config_loader.hpp"
 
-#include "ha/domain/error.hpp"
 #include "ha/domain/device_id.hpp"
+#include "ha/domain/error.hpp"
 #include "ha/domain/result.hpp"
 
 #include <nlohmann/json.hpp>
 #include <tl/expected.hpp>
 
-#include <fstream>
 #include <cstdint>
+#include <fstream>
 #include <functional>
 #include <ranges>
-#include <string>
-#include <vector>
 #include <sstream>
+#include <string>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace ha::infrastructure
 {
@@ -29,23 +29,29 @@ constexpr std::uint16_t kMaximumPort{65535};
 
 auto validationFailure(const std::string &message) -> domain::Result<DeviceRegistryConfig>
 {
-    return domain::Result<DeviceRegistryConfig>{tl::make_unexpected(
-        domain::Error{domain::ErrorCode::kInvalidConfiguration, message})};
+    return domain::Result<DeviceRegistryConfig>{
+        tl::make_unexpected(domain::Error{domain::ErrorCode::kInvalidConfiguration, message})};
 }
 
 auto hasUnknownDeviceKeys(const nlohmann::json &device) -> bool
 {
     static const std::unordered_set<std::string> kKnownKeys{
-        "id", "name", "type", "host", "port", "enabled", "polling_interval_seconds",
+        "id",
+        "name",
+        "type",
+        "host",
+        "port",
+        "enabled",
+        "polling_interval_seconds",
         "heating_policy",
     };
-    return std::ranges::any_of(device.items(), [&kKnownKeys](const auto &entry) {
-        return !kKnownKeys.contains(entry.key());
-    });
+    return std::ranges::any_of(device.items(),
+                               [](const auto &entry) { return !kKnownKeys.contains(entry.key()); });
 }
 
 // Configuration validation is intentionally one collected pass over every field.
-auto parseDevice(const nlohmann::json &device, std::ostringstream &errors) -> bool  // NOLINT(readability-function-size,readability-function-cognitive-complexity)
+auto parseDevice(const nlohmann::json &device, std::ostringstream &errors)
+    -> bool // NOLINT(readability-function-size,readability-function-cognitive-complexity)
 {
     bool valid = true;
     if (!device.contains("id") || !device["id"].is_string())
@@ -113,7 +119,8 @@ auto parseDevice(const nlohmann::json &device, std::ostringstream &errors) -> bo
 }
 
 // The registry parser validates the complete array before constructing any devices.
-auto parseConfig(const nlohmann::json &json) -> domain::Result<DeviceRegistryConfig> // NOLINT(readability-function-size)
+auto parseConfig(const nlohmann::json &json)
+    -> domain::Result<DeviceRegistryConfig> // NOLINT(readability-function-size)
 {
     if (!json.is_object() || !json.contains("devices") || !json["devices"].is_array())
     {
@@ -155,7 +162,8 @@ auto parseConfig(const nlohmann::json &json) -> domain::Result<DeviceRegistryCon
     {
         return validationFailure(errors.str());
     }
-    return domain::Result<DeviceRegistryConfig>{DeviceRegistryConfig{.devices_ = std::move(devices)}};
+    return domain::Result<DeviceRegistryConfig>{
+        DeviceRegistryConfig{.devices_ = std::move(devices)}};
 }
 
 } // namespace
@@ -189,24 +197,24 @@ auto DeviceConfigLoader::loadFromFile(const std::string &path)
 DeviceRegistry::DeviceRegistry(std::vector<DeviceConfig> devices) : devices_(std::move(devices)) {}
 
 // Registry lookup is a short linear search over immutable configuration.
-auto DeviceRegistry::find(const domain::DeviceId &deviceId) const // NOLINT(readability-function-size)
+auto DeviceRegistry::find(
+    const domain::DeviceId &deviceId) const // NOLINT(readability-function-size)
     -> domain::Result<std::reference_wrapper<const DeviceConfig>>
 {
     for (const auto &device : devices_)
     {
         if (device.id_.value() == deviceId.value())
         {
-            return domain::Result<std::reference_wrapper<const DeviceConfig>>{
-                std::cref(device)};
+            return domain::Result<std::reference_wrapper<const DeviceConfig>>{std::cref(device)};
         }
     }
     return domain::Result<std::reference_wrapper<const DeviceConfig>>{tl::make_unexpected(
-        domain::Error{domain::ErrorCode::kUnknownDevice,
-                      "Unknown device: " + deviceId.value()})};
+        domain::Error{domain::ErrorCode::kUnknownDevice, "Unknown device: " + deviceId.value()})};
 }
 
 // Filtering enabled entries is intentionally a direct registry operation.
-auto DeviceRegistry::enabledDevices() const -> std::vector<DeviceConfig> // NOLINT(readability-function-size)
+auto DeviceRegistry::enabledDevices() const
+    -> std::vector<DeviceConfig> // NOLINT(readability-function-size)
 {
     auto enabled = std::vector<DeviceConfig>{};
     for (const auto &device : devices_)

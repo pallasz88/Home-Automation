@@ -1,5 +1,5 @@
-#include "ha/infrastructure/curl_http_client.hpp"
 #include "ha/domain/error.hpp"
+#include "ha/infrastructure/curl_http_client.hpp"
 #include "ha/infrastructure/http_client.hpp"
 
 #include <gtest/gtest.h>
@@ -21,9 +21,8 @@ void handleAuthenticationRequest(const httplib::Request &request, httplib::Respo
     {
         constexpr int kUnauthorizedStatus{401};
         response.status = kUnauthorizedStatus;
-        response.set_header(
-            "WWW-Authenticate",
-            R"(Digest realm="test", nonce="abcdef", algorithm=MD5, qop="auth")");
+        response.set_header("WWW-Authenticate",
+                            R"(Digest realm="test", nonce="abcdef", algorithm=MD5, qop="auth")");
         return;
     }
     response.set_content(kAuthorization, "text/plain");
@@ -55,16 +54,16 @@ protected:
 
     void registerBasicRoutes()
     {
-        server_.Get("/get", [](const httplib::Request &, httplib::Response &response) {
-            response.set_content("response body", "text/plain");
-        });
-        server_.Post("/post", [](const httplib::Request &request, httplib::Response &response) {
-            response.set_content(request.body, "text/plain");
-        });
-        server_.Get("/unavailable", [](const httplib::Request &, httplib::Response &response) {
-            response.status = kUnavailableStatus;
-            response.set_content("unavailable", "text/plain");
-        });
+        server_.Get("/get", [](const httplib::Request &, httplib::Response &response)
+                    { response.set_content("response body", "text/plain"); });
+        server_.Post("/post", [](const httplib::Request &request, httplib::Response &response)
+                     { response.set_content(request.body, "text/plain"); });
+        server_.Get("/unavailable",
+                    [](const httplib::Request &, httplib::Response &response)
+                    {
+                        response.status = kUnavailableStatus;
+                        response.set_content("unavailable", "text/plain");
+                    });
     }
 
     void registerAuthenticationRoute()
@@ -74,10 +73,13 @@ protected:
 
     void registerSlowRoute()
     {
-        server_.Get("/slow", [](const httplib::Request &, httplib::Response &response) {
-            std::this_thread::sleep_for(std::chrono::milliseconds{kSlowResponseMilliseconds});
-            response.set_content("late response", "text/plain");
-        });
+        server_.Get("/slow",
+                    [](const httplib::Request &, httplib::Response &response)
+                    {
+                        std::this_thread::sleep_for(
+                            std::chrono::milliseconds{kSlowResponseMilliseconds});
+                        response.set_content("late response", "text/plain");
+                    });
     }
 
     void startServer()
@@ -185,10 +187,8 @@ TEST_F(CurlHttpClientComponentTest, RequestTimeout_ReturnsTypedTimeout)
 {
     const auto kClient = CurlHttpClient{};
     auto kRequest = request("/slow");
-    kRequest.timeouts_.connectTimeout_ =
-        std::chrono::milliseconds{kShortTimeoutMilliseconds};
-    kRequest.timeouts_.requestTimeout_ =
-        std::chrono::milliseconds{kShortTimeoutMilliseconds};
+    kRequest.timeouts_.connectTimeout_ = std::chrono::milliseconds{kShortTimeoutMilliseconds};
+    kRequest.timeouts_.requestTimeout_ = std::chrono::milliseconds{kShortTimeoutMilliseconds};
 
     const auto kResponse = kClient.send(kRequest);
 
@@ -200,8 +200,7 @@ TEST_F(CurlHttpClientComponentTest, InvalidTimeouts_ReturnTypedConfigurationErro
 {
     const auto kClient = CurlHttpClient{};
     auto kRequest = request("/get");
-    kRequest.timeouts_.connectTimeout_ =
-        std::chrono::milliseconds{kInvalidTimeoutMilliseconds};
+    kRequest.timeouts_.connectTimeout_ = std::chrono::milliseconds{kInvalidTimeoutMilliseconds};
 
     const auto kResponse = kClient.send(kRequest);
 

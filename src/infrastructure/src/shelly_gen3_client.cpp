@@ -7,12 +7,13 @@
 #include "ha/infrastructure/http_client.hpp"
 
 #include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <tl/expected.hpp>
 
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <sstream>
+#include <string>
 #include <utility>
 
 namespace ha::infrastructure
@@ -26,11 +27,10 @@ constexpr int kServerErrorMinimum{500};
 
 auto communicationFailure(const HttpResponse &response) -> domain::Error
 {
-    return domain::Error{
-        response.statusCode_ >= kServerErrorMinimum
-            ? domain::ErrorCode::kDeviceUnreachable
-            : domain::ErrorCode::kInvalidDeviceResponse,
-        "Shelly returned HTTP " + std::to_string(response.statusCode_)};
+    return domain::Error{response.statusCode_ >= kServerErrorMinimum
+                             ? domain::ErrorCode::kDeviceUnreachable
+                             : domain::ErrorCode::kInvalidDeviceResponse,
+                         "Shelly returned HTTP " + std::to_string(response.statusCode_)};
 }
 
 auto parseSwitchState(const nlohmann::json &json) -> domain::Result<domain::SwitchState>
@@ -52,7 +52,8 @@ ShellyGen3Client::ShellyGen3Client(IHttpClient &http, std::string host, std::uin
 }
 
 // A turn-on must verify the resulting state before returning success.
-auto ShellyGen3Client::turnOn(std::optional<domain::AutoOff> autoOff) // NOLINT(readability-function-size)
+auto ShellyGen3Client::turnOn(
+    std::optional<domain::AutoOff> autoOff) // NOLINT(readability-function-size)
     -> domain::Result<domain::SwitchState>
 {
     auto url = std::ostringstream{};
@@ -72,17 +73,18 @@ auto ShellyGen3Client::turnOn(std::optional<domain::AutoOff> autoOff) // NOLINT(
     if (kSetResponse->statusCode_ < kSuccessStatusMinimum ||
         kSetResponse->statusCode_ >= kSuccessStatusMaximum)
     {
-        return domain::Result<domain::SwitchState>{tl::make_unexpected(
-            communicationFailure(*kSetResponse))};
+        return domain::Result<domain::SwitchState>{
+            tl::make_unexpected(communicationFailure(*kSetResponse))};
     }
     return status();
 }
 
-auto ShellyGen3Client::turnOff() -> domain::Result<domain::SwitchState> // NOLINT(readability-function-size)
+auto ShellyGen3Client::turnOff()
+    -> domain::Result<domain::SwitchState> // NOLINT(readability-function-size)
 {
     auto request = HttpRequest{};
-    request.url_ = "http://" + host_ + ":" + std::to_string(port_) +
-                   "/rpc/Switch.Set?id=0&on=false";
+    request.url_ =
+        "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.Set?id=0&on=false";
     request.method_ = HttpMethod::kGet;
     const auto kSetResponse = http_.get().send(request);
     if (!kSetResponse.hasValue())
@@ -92,17 +94,17 @@ auto ShellyGen3Client::turnOff() -> domain::Result<domain::SwitchState> // NOLIN
     if (kSetResponse->statusCode_ < kSuccessStatusMinimum ||
         kSetResponse->statusCode_ >= kSuccessStatusMaximum)
     {
-        return domain::Result<domain::SwitchState>{tl::make_unexpected(
-            communicationFailure(*kSetResponse))};
+        return domain::Result<domain::SwitchState>{
+            tl::make_unexpected(communicationFailure(*kSetResponse))};
     }
     return status();
 }
 
-auto ShellyGen3Client::status() -> domain::Result<domain::SwitchState> // NOLINT(readability-function-size)
+auto ShellyGen3Client::status()
+    -> domain::Result<domain::SwitchState> // NOLINT(readability-function-size)
 {
     auto request = HttpRequest{};
-    request.url_ = "http://" + host_ + ":" + std::to_string(port_) +
-                   "/rpc/Switch.GetStatus?id=0";
+    request.url_ = "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.GetStatus?id=0";
     const auto kResponse = http_.get().send(request);
     if (!kResponse.hasValue())
     {
@@ -111,8 +113,8 @@ auto ShellyGen3Client::status() -> domain::Result<domain::SwitchState> // NOLINT
     if (kResponse->statusCode_ < kSuccessStatusMinimum ||
         kResponse->statusCode_ >= kSuccessStatusMaximum)
     {
-        return domain::Result<domain::SwitchState>{tl::make_unexpected(
-            communicationFailure(*kResponse))};
+        return domain::Result<domain::SwitchState>{
+            tl::make_unexpected(communicationFailure(*kResponse))};
     }
     try
     {
@@ -129,8 +131,7 @@ auto ShellyGen3Client::measurements() // NOLINT(readability-function-size)
     -> domain::Result<domain::DeviceMeasurements>
 {
     auto request = HttpRequest{};
-    request.url_ = "http://" + host_ + ":" + std::to_string(port_) +
-                   "/rpc/Switch.GetStatus?id=0";
+    request.url_ = "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.GetStatus?id=0";
     const auto kResponse = http_.get().send(request);
     if (!kResponse.hasValue())
     {
@@ -139,8 +140,8 @@ auto ShellyGen3Client::measurements() // NOLINT(readability-function-size)
     if (kResponse->statusCode_ < kSuccessStatusMinimum ||
         kResponse->statusCode_ >= kSuccessStatusMaximum)
     {
-        return domain::Result<domain::DeviceMeasurements>{tl::make_unexpected(
-            communicationFailure(*kResponse))};
+        return domain::Result<domain::DeviceMeasurements>{
+            tl::make_unexpected(communicationFailure(*kResponse))};
     }
     try
     {
@@ -150,16 +151,15 @@ auto ShellyGen3Client::measurements() // NOLINT(readability-function-size)
         measurement.voltage_ = domain::Volts{kJson.at("voltage").get<double>()};
         measurement.current_ = domain::Amperes{kJson.at("current").get<double>()};
         measurement.frequency_ = domain::Hertz{kJson.at("freq").get<double>()};
-        measurement.totalEnergy_ =
-            domain::WattHours{kJson.at("aenergy").at("total").get<double>()};
+        measurement.totalEnergy_ = domain::WattHours{kJson.at("aenergy").at("total").get<double>()};
         measurement.temperature_ = domain::Celsius{kJson.at("temperature").at("tC").get<double>()};
         return domain::Result<domain::DeviceMeasurements>{measurement};
     }
     catch (const nlohmann::json::exception &)
     {
-        return domain::Result<domain::DeviceMeasurements>{tl::make_unexpected(
-            domain::Error{domain::ErrorCode::kInvalidDeviceResponse,
-                          "Missing or invalid Shelly measurement fields"})};
+        return domain::Result<domain::DeviceMeasurements>{
+            tl::make_unexpected(domain::Error{domain::ErrorCode::kInvalidDeviceResponse,
+                                              "Missing or invalid Shelly measurement fields"})};
     }
 }
 

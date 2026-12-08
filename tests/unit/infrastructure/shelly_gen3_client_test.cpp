@@ -1,8 +1,8 @@
-#include "ha/infrastructure/http_client.hpp"
-#include "ha/infrastructure/shelly_gen3_client.hpp"
 #include "ha/domain/error.hpp"
 #include "ha/domain/result.hpp"
 #include "ha/domain/switch.hpp"
+#include "ha/infrastructure/http_client.hpp"
+#include "ha/infrastructure/shelly_gen3_client.hpp"
 
 #include <gtest/gtest.h>
 #include <tl/expected.hpp>
@@ -58,7 +58,8 @@ TEST(ShellyGen3Client, StatusResponse_ReturnsVerifiedMeasurements)
     FakeHttpClient kHttp;
     kHttp.setResponse(HttpResponse{
         .statusCode_ = kSuccessStatus,
-        .body_ = R"({"output":true,"apower":125.5,"voltage":230.1,"current":0.54,"freq":50.0,"aenergy":{"total":1234.0},"temperature":{"tC":42.5}})",
+        .body_ =
+            R"({"output":true,"apower":125.5,"voltage":230.1,"current":0.54,"freq":50.0,"aenergy":{"total":1234.0},"temperature":{"tC":42.5}})",
     });
     ShellyGen3Client kClient{kHttp, "192.168.0.24", 80};
 
@@ -73,7 +74,8 @@ TEST(ShellyGen3Client, SetResponse_VerifiesStatusAfterSwitch)
     FakeHttpClient kHttp;
     kHttp.setResponse(HttpResponse{
         .statusCode_ = kSuccessStatus,
-        .body_ = R"({"output":true,"apower":0.0,"voltage":230.0,"current":0.0,"freq":50.0,"aenergy":{"total":1.0},"temperature":{"tC":40.0}})",
+        .body_ =
+            R"({"output":true,"apower":0.0,"voltage":230.0,"current":0.0,"freq":50.0,"aenergy":{"total":1.0},"temperature":{"tC":40.0}})",
     });
     ShellyGen3Client kClient{kHttp, "192.168.0.24", 80};
 

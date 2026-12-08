@@ -22,8 +22,7 @@ public:
         -> domain::Result<domain::SwitchState> override;
     [[nodiscard]] auto turnOff() -> domain::Result<domain::SwitchState> override;
     [[nodiscard]] auto status() -> domain::Result<domain::SwitchState> override;
-    [[nodiscard]] auto measurements()
-        -> domain::Result<domain::DeviceMeasurements> override;
+    [[nodiscard]] auto measurements() -> domain::Result<domain::DeviceMeasurements> override;
 
 private:
     std::reference_wrapper<IHttpClient> http_;

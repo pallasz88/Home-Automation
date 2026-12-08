@@ -62,14 +62,14 @@ auto curlRuntime() -> const CurlRuntime &
     return kRuntime;
 }
 
-template <typename Value>
-auto setOption(CURL *handle, CURLoption option, Value value) -> bool
+template <typename Value> auto setOption(CURL *handle, CURLoption option, Value value) -> bool
 {
     return curl_easy_setopt(handle, option, value) == CURLE_OK;
 }
 
 // The libcurl callback contract requires four parameters.
-auto appendResponseBody(char *data, std::size_t size, std::size_t count, void *target)  // NOLINT(readability-function-size)
+auto appendResponseBody(char *data, std::size_t size, std::size_t count,
+                        void *target) // NOLINT(readability-function-size)
     -> std::size_t
 {
     const auto kBytes = size * count;
@@ -84,8 +84,8 @@ auto configureAuthentication(CURL *handle, const HttpRequest &request) -> bool
         return true;
     }
     return setOption(handle, CURLOPT_HTTPAUTH, CURLAUTH_DIGEST) &&
-           setOption(handle, CURLOPT_USERNAME, request.credentials_->username_.c_str()) &&
-           setOption(handle, CURLOPT_PASSWORD, request.credentials_->password_.c_str());
+        setOption(handle, CURLOPT_USERNAME, request.credentials_->username_.c_str()) &&
+        setOption(handle, CURLOPT_PASSWORD, request.credentials_->password_.c_str());
 }
 
 auto configureMethod(CURL *handle, const HttpRequest &request) -> bool
@@ -95,15 +95,14 @@ auto configureMethod(CURL *handle, const HttpRequest &request) -> bool
         return setOption(handle, CURLOPT_HTTPGET, 1L);
     }
     return setOption(handle, CURLOPT_POST, 1L) &&
-           setOption(handle, CURLOPT_POSTFIELDS, request.body_.c_str()) &&
-           setOption(handle, CURLOPT_POSTFIELDSIZE_LARGE,
-                     static_cast<curl_off_t>(request.body_.size()));
+        setOption(handle, CURLOPT_POSTFIELDS, request.body_.c_str()) &&
+        setOption(handle, CURLOPT_POSTFIELDSIZE_LARGE,
+                  static_cast<curl_off_t>(request.body_.size()));
 }
 
 auto configureRequest(CURL *handle, const HttpRequest &request, std::string &responseBody) -> bool
 {
-    const auto kCommonOptionsValid =
-        setOption(handle, CURLOPT_URL, request.url_.c_str()) &&
+    const auto kCommonOptionsValid = setOption(handle, CURLOPT_URL, request.url_.c_str()) &&
         setOption(handle, CURLOPT_NOSIGNAL, 1L) &&
         setOption(handle, CURLOPT_CONNECTTIMEOUT_MS,
                   static_cast<long>(request.timeouts_.connectTimeout_.count())) &&
@@ -121,8 +120,8 @@ auto configureRequest(CURL *handle, const HttpRequest &request, std::string &res
 auto validTimeouts(const HttpTimeouts &timeouts) -> bool
 {
     return timeouts.connectTimeout_ > std::chrono::milliseconds::zero() &&
-           timeouts.requestTimeout_ > std::chrono::milliseconds::zero() &&
-           timeouts.connectTimeout_ <= timeouts.requestTimeout_;
+        timeouts.requestTimeout_ > std::chrono::milliseconds::zero() &&
+        timeouts.connectTimeout_ <= timeouts.requestTimeout_;
 }
 
 template <typename Value>
@@ -134,8 +133,8 @@ auto failure(domain::ErrorCode code, std::string message) -> domain::Result<Valu
 auto curlFailure(CURLcode result) -> domain::Result<HttpResponse>
 {
     const auto kErrorCode = result == CURLE_OPERATION_TIMEDOUT
-                                ? domain::ErrorCode::kDeviceTimeout
-                                : domain::ErrorCode::kDeviceUnreachable;
+        ? domain::ErrorCode::kDeviceTimeout
+        : domain::ErrorCode::kDeviceUnreachable;
     return failure<HttpResponse>(kErrorCode, curl_easy_strerror(result));
 }
 
@@ -192,7 +191,8 @@ auto executeCurlRequest(CURL *handle) -> domain::Result<HttpResponse>
     }};
 }
 
-auto performRequest(const HttpRequest &request) -> domain::Result<HttpResponse> // NOLINT(readability-function-size)
+auto performRequest(const HttpRequest &request)
+    -> domain::Result<HttpResponse> // NOLINT(readability-function-size)
 {
     if (!validTimeouts(request.timeouts_))
     {
