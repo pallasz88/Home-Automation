@@ -16,3 +16,4 @@ include(GoogleTest)
 gtest_discover_tests(ha_smoke_tests)
 
 add_subdirectory(unit/domain)
+add_subdirectory(unit/application)
