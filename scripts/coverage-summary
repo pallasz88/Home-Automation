@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+import json
+import pathlib
+
+
+not_applicable = pathlib.Path("coverage/not-applicable.txt")
+if not_applicable.exists():
+    print(not_applicable.read_text().strip())
+    raise SystemExit(0)
+
+summary = json.loads(pathlib.Path("coverage/summary.json").read_text())
+print(f"Line coverage: {summary['line_percent']:.2f}%")
+print(f"Function coverage: {summary['function_percent']:.2f}%")

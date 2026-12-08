@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+preset=${1:-debug}
+scripts/conan-install "$preset"
+cmake --preset "$preset"
+cmake --build --preset "$preset"

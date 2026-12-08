@@ -1,0 +1,84 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/debug/build/Debug",
+      "toolchainFile": "${sourceDir}/build/debug/build/Debug/generators/conan_toolchain.cmake",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "HA_ENABLE_COVERAGE": "OFF",
+        "HA_SANITIZER": "none"
+      }
+    },
+    {
+      "name": "release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/release/build/Release",
+      "toolchainFile": "${sourceDir}/build/release/build/Release/generators/conan_toolchain.cmake",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_BUILD_TYPE": "Release",
+        "HA_ENABLE_COVERAGE": "OFF",
+        "HA_SANITIZER": "none"
+      }
+    },
+    {
+      "name": "coverage",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/coverage/build/Debug",
+      "toolchainFile": "${sourceDir}/build/coverage/build/Debug/generators/conan_toolchain.cmake",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "HA_ENABLE_COVERAGE": "ON",
+        "HA_SANITIZER": "none"
+      }
+    },
+    {
+      "name": "asan-ubsan",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/asan-ubsan/build/Debug",
+      "toolchainFile": "${sourceDir}/build/asan-ubsan/build/Debug/generators/conan_toolchain.cmake",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "HA_ENABLE_COVERAGE": "OFF",
+        "HA_SANITIZER": "address-undefined"
+      }
+    },
+    {
+      "name": "tsan",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/tsan/build/Debug",
+      "toolchainFile": "${sourceDir}/build/tsan/build/Debug/generators/conan_toolchain.cmake",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "HA_ENABLE_COVERAGE": "OFF",
+        "HA_SANITIZER": "thread"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan" },
+    { "name": "tsan", "configurePreset": "tsan" }
+  ],
+  "testPresets": [
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "coverage", "configurePreset": "coverage", "output": { "outputOnFailure": true } },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan", "output": { "outputOnFailure": true } },
+    { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true } }
+  ]
+}

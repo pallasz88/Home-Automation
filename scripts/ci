@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+task=${1:-}
+shift || true
+
+case "$task" in
+    build | test | coverage | lint | check-format | lock | actionlint | check-ci-results)
+        docker compose build dev
+        if [ "$task" = "test" ] && [ "${1:-}" = "tsan" ]; then
+            conan_cache=${CONAN_CACHE_PATH:-home-automation-conan-235}
+            docker run --rm \
+                --security-opt seccomp=unconfined \
+                --volume "$PWD:/workspace" \
+                --volume "$conan_cache:/root/.conan2" \
+                --workdir /workspace \
+                home-automation-dev \
+                scripts/test "$@"
+        else
+            docker compose run --rm dev "scripts/$task" "$@"
+        fi
+        ;;
+    commits)
+        docker compose build dev
+        docker compose run --rm dev scripts/check-commits "$@"
+        ;;
+    *)
+        printf 'Unsupported CI task: %s\n' "$task" >&2
+        exit 2
+        ;;
+esac

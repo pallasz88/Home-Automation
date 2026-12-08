@@ -1,0 +1,8 @@
+.git
+.cache
+CMakeUserPresets.json
+build
+coverage
+out
+*.swp
+*.tmp
