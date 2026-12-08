@@ -39,6 +39,8 @@ elseif(NOT HA_SANITIZER STREQUAL "none")
     message(FATAL_ERROR "Unsupported HA_SANITIZER value: ${HA_SANITIZER}")
 endif()
 
+add_subdirectory(src/domain)
+
 if(BUILD_TESTING)
     find_package(GTest REQUIRED CONFIG)
     add_subdirectory(tests)
