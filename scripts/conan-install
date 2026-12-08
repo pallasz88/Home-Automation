@@ -2,7 +2,7 @@
 set -eu
 
 preset=${1:-debug}
-build_profile=conan/profiles/linux-clang-debug
+build_profile=conan/profiles/linux-clang-release
 
 case "$preset" in
     debug)
