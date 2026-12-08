@@ -68,8 +68,8 @@ template <typename Value> auto setOption(CURL *handle, CURLoption option, Value 
 }
 
 // The libcurl callback contract requires four parameters.
-auto appendResponseBody(char *data, std::size_t size, std::size_t count,
-                        void *target) // NOLINT(readability-function-size)
+// NOLINTNEXTLINE(readability-function-size)
+auto appendResponseBody(char *data, std::size_t size, std::size_t count, void *target)
     -> std::size_t
 {
     const auto kBytes = size * count;
@@ -173,13 +173,8 @@ auto invalidTimeoutFailure() -> domain::Result<HttpResponse>
         "HTTP timeouts must be positive and connect timeout cannot exceed request timeout");
 }
 
-auto executeCurlRequest(CURL *handle) -> domain::Result<HttpResponse>
+auto responseFromCurlHandle(CURL *handle, std::string responseBody) -> domain::Result<HttpResponse>
 {
-    const auto kResult = curl_easy_perform(handle);
-    if (kResult != CURLE_OK)
-    {
-        return curlFailure(kResult);
-    }
     auto statusResult = readResponseStatus(handle);
     if (!statusResult.hasValue())
     {
@@ -187,12 +182,21 @@ auto executeCurlRequest(CURL *handle) -> domain::Result<HttpResponse>
     }
     return domain::Result<HttpResponse>{HttpResponse{
         .statusCode_ = *statusResult,
-        .body_ = {},
+        .body_ = std::move(responseBody),
     }};
 }
 
-auto performRequest(const HttpRequest &request)
-    -> domain::Result<HttpResponse> // NOLINT(readability-function-size)
+auto executeCurlRequest(CURL *handle, std::string responseBody) -> domain::Result<HttpResponse>
+{
+    const auto result = curl_easy_perform(handle);
+    if (result != CURLE_OK)
+    {
+        return curlFailure(result);
+    }
+    return responseFromCurlHandle(handle, std::move(responseBody));
+}
+
+auto performRequest(const HttpRequest &request) -> domain::Result<HttpResponse>
 {
     if (!validTimeouts(request.timeouts_))
     {
@@ -204,16 +208,7 @@ auto performRequest(const HttpRequest &request)
     {
         return failure<HttpResponse>(handleResult.error().code(), handleResult.error().message());
     }
-    CURL *kHandle = handleResult->get();
-    auto response = executeCurlRequest(kHandle);
-    if (response.hasValue())
-    {
-        response = domain::Result<HttpResponse>{HttpResponse{
-            .statusCode_ = response->statusCode_,
-            .body_ = std::move(responseBody),
-        }};
-    }
-    return response;
+    return executeCurlRequest(handleResult->get(), std::move(responseBody));
 }
 
 auto methodName(HttpMethod method) -> const char *

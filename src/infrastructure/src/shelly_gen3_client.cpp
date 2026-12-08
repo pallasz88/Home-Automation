@@ -14,6 +14,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace ha::infrastructure
@@ -44,6 +45,62 @@ auto parseSwitchState(const nlohmann::json &json) -> domain::Result<domain::Swit
         json["output"].get<bool>() ? domain::SwitchState::kOn : domain::SwitchState::kOff};
 }
 
+auto makeGetRequest(std::string url) -> HttpRequest
+{
+    auto request = HttpRequest{};
+    request.url_ = std::move(url);
+    request.method_ = HttpMethod::kGet;
+    return request;
+}
+
+auto sendSuccessfulRequest(IHttpClient &http, const HttpRequest &request)
+    -> domain::Result<HttpResponse>
+{
+    const auto response = http.send(request);
+    if (!response.hasValue())
+    {
+        return domain::Result<HttpResponse>{tl::make_unexpected(response.error())};
+    }
+    if (response->statusCode_ < kSuccessStatusMinimum ||
+        response->statusCode_ >= kSuccessStatusMaximum)
+    {
+        return domain::Result<HttpResponse>{tl::make_unexpected(communicationFailure(*response))};
+    }
+    return response;
+}
+
+auto makeSetRequestUrl(const std::string &host, std::uint16_t port, std::string_view switchValue)
+    -> std::string
+{
+    auto url = std::ostringstream{};
+    url << "http://" << host << ":" << port << "/rpc/Switch.Set?id=0&on=" << switchValue;
+    return url.str();
+}
+
+auto makeTurnOnRequestUrl(const std::string &host, std::uint16_t port,
+                          std::optional<domain::AutoOff> autoOff) -> std::string
+{
+    auto url = makeSetRequestUrl(host, port, "true");
+    if (autoOff)
+    {
+        url += "&toggle_after=" + std::to_string(autoOff->count());
+    }
+    return url;
+}
+
+auto parseMeasurements(const std::string &body) -> domain::Result<domain::DeviceMeasurements>
+{
+    const auto json = nlohmann::json::parse(body);
+    auto measurement = domain::DeviceMeasurements{};
+    measurement.activePower_ = domain::Watts{json.at("apower").get<double>()};
+    measurement.voltage_ = domain::Volts{json.at("voltage").get<double>()};
+    measurement.current_ = domain::Amperes{json.at("current").get<double>()};
+    measurement.frequency_ = domain::Hertz{json.at("freq").get<double>()};
+    measurement.totalEnergy_ = domain::WattHours{json.at("aenergy").at("total").get<double>()};
+    measurement.temperature_ = domain::Celsius{json.at("temperature").at("tC").get<double>()};
+    return domain::Result<domain::DeviceMeasurements>{measurement};
+}
+
 } // namespace
 
 ShellyGen3Client::ShellyGen3Client(IHttpClient &http, std::string host, std::uint16_t port)
@@ -51,70 +108,39 @@ ShellyGen3Client::ShellyGen3Client(IHttpClient &http, std::string host, std::uin
 {
 }
 
-// A turn-on must verify the resulting state before returning success.
-auto ShellyGen3Client::turnOn(
-    std::optional<domain::AutoOff> autoOff) // NOLINT(readability-function-size)
+auto ShellyGen3Client::turnOn(std::optional<domain::AutoOff> autoOff)
     -> domain::Result<domain::SwitchState>
 {
-    auto url = std::ostringstream{};
-    url << "http://" << host_ << ":" << port_ << "/rpc/Switch.Set?id=0&on=true";
-    if (autoOff)
-    {
-        url << "&toggle_after=" << autoOff->count();
-    }
-    auto request = HttpRequest{};
-    request.url_ = url.str();
-    request.method_ = HttpMethod::kGet;
-    const auto kSetResponse = http_.get().send(request);
+    const auto url = makeTurnOnRequestUrl(host_, port_, autoOff);
+    const auto request = makeGetRequest(url);
+    const auto kSetResponse = sendSuccessfulRequest(http_.get(), request);
     if (!kSetResponse.hasValue())
     {
         return domain::Result<domain::SwitchState>{tl::make_unexpected(kSetResponse.error())};
     }
-    if (kSetResponse->statusCode_ < kSuccessStatusMinimum ||
-        kSetResponse->statusCode_ >= kSuccessStatusMaximum)
-    {
-        return domain::Result<domain::SwitchState>{
-            tl::make_unexpected(communicationFailure(*kSetResponse))};
-    }
     return status();
 }
 
-auto ShellyGen3Client::turnOff()
-    -> domain::Result<domain::SwitchState> // NOLINT(readability-function-size)
+auto ShellyGen3Client::turnOff() -> domain::Result<domain::SwitchState>
 {
-    auto request = HttpRequest{};
-    request.url_ =
-        "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.Set?id=0&on=false";
-    request.method_ = HttpMethod::kGet;
-    const auto kSetResponse = http_.get().send(request);
+    const auto url = makeSetRequestUrl(host_, port_, "false");
+    const auto request = makeGetRequest(url);
+    const auto kSetResponse = sendSuccessfulRequest(http_.get(), request);
     if (!kSetResponse.hasValue())
     {
         return domain::Result<domain::SwitchState>{tl::make_unexpected(kSetResponse.error())};
     }
-    if (kSetResponse->statusCode_ < kSuccessStatusMinimum ||
-        kSetResponse->statusCode_ >= kSuccessStatusMaximum)
-    {
-        return domain::Result<domain::SwitchState>{
-            tl::make_unexpected(communicationFailure(*kSetResponse))};
-    }
     return status();
 }
 
-auto ShellyGen3Client::status()
-    -> domain::Result<domain::SwitchState> // NOLINT(readability-function-size)
+auto ShellyGen3Client::status() -> domain::Result<domain::SwitchState>
 {
-    auto request = HttpRequest{};
-    request.url_ = "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.GetStatus?id=0";
-    const auto kResponse = http_.get().send(request);
+    const auto url = "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.GetStatus?id=0";
+    const auto request = makeGetRequest(url);
+    const auto kResponse = sendSuccessfulRequest(http_.get(), request);
     if (!kResponse.hasValue())
     {
         return domain::Result<domain::SwitchState>{tl::make_unexpected(kResponse.error())};
-    }
-    if (kResponse->statusCode_ < kSuccessStatusMinimum ||
-        kResponse->statusCode_ >= kSuccessStatusMaximum)
-    {
-        return domain::Result<domain::SwitchState>{
-            tl::make_unexpected(communicationFailure(*kResponse))};
     }
     try
     {
@@ -127,33 +153,18 @@ auto ShellyGen3Client::status()
     }
 }
 
-auto ShellyGen3Client::measurements() // NOLINT(readability-function-size)
-    -> domain::Result<domain::DeviceMeasurements>
+auto ShellyGen3Client::measurements() -> domain::Result<domain::DeviceMeasurements>
 {
-    auto request = HttpRequest{};
-    request.url_ = "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.GetStatus?id=0";
-    const auto kResponse = http_.get().send(request);
+    const auto url = "http://" + host_ + ":" + std::to_string(port_) + "/rpc/Switch.GetStatus?id=0";
+    const auto request = makeGetRequest(url);
+    const auto kResponse = sendSuccessfulRequest(http_.get(), request);
     if (!kResponse.hasValue())
     {
         return domain::Result<domain::DeviceMeasurements>{tl::make_unexpected(kResponse.error())};
     }
-    if (kResponse->statusCode_ < kSuccessStatusMinimum ||
-        kResponse->statusCode_ >= kSuccessStatusMaximum)
-    {
-        return domain::Result<domain::DeviceMeasurements>{
-            tl::make_unexpected(communicationFailure(*kResponse))};
-    }
     try
     {
-        const auto kJson = nlohmann::json::parse(kResponse->body_);
-        auto measurement = domain::DeviceMeasurements{};
-        measurement.activePower_ = domain::Watts{kJson.at("apower").get<double>()};
-        measurement.voltage_ = domain::Volts{kJson.at("voltage").get<double>()};
-        measurement.current_ = domain::Amperes{kJson.at("current").get<double>()};
-        measurement.frequency_ = domain::Hertz{kJson.at("freq").get<double>()};
-        measurement.totalEnergy_ = domain::WattHours{kJson.at("aenergy").at("total").get<double>()};
-        measurement.temperature_ = domain::Celsius{kJson.at("temperature").at("tC").get<double>()};
-        return domain::Result<domain::DeviceMeasurements>{measurement};
+        return parseMeasurements(kResponse->body_);
     }
     catch (const nlohmann::json::exception &)
     {

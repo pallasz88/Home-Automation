@@ -5,14 +5,18 @@
 #include "ha/domain/result.hpp"
 
 #include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <tl/expected.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <functional>
-#include <ranges>
+#include <iterator>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -45,119 +49,223 @@ auto hasUnknownDeviceKeys(const nlohmann::json &device) -> bool
         "polling_interval_seconds",
         "heating_policy",
     };
-    return std::ranges::any_of(device.items(),
-                               [](const auto &entry) { return !kKnownKeys.contains(entry.key()); });
+    const auto entries = device.items();
+    return std::any_of(entries.begin(), entries.end(),
+                       [](const auto &entry) { return !kKnownKeys.contains(entry.key()); });
 }
 
-// Configuration validation is intentionally one collected pass over every field.
-auto parseDevice(const nlohmann::json &device, std::ostringstream &errors)
-    -> bool // NOLINT(readability-function-size,readability-function-cognitive-complexity)
+auto appendValidationError(bool valid, std::ostringstream &errors, std::string_view message) -> bool
 {
-    bool valid = true;
-    if (!device.contains("id") || !device["id"].is_string())
+    if (!valid)
     {
-        errors << "device id is required and string; ";
-        valid = false;
-    }
-    if (!device.contains("name") || !device["name"].is_string())
-    {
-        errors << "device name is required and string; ";
-        valid = false;
-    }
-    if (!device.contains("host") || !device["host"].is_string())
-    {
-        errors << "device host is required and string; ";
-        valid = false;
-    }
-    if (!device.contains("port") || !device["port"].is_number_integer())
-    {
-        errors << "device port is required and integer; ";
-        valid = false;
-    }
-    if (!device.contains("enabled") || !device["enabled"].is_boolean())
-    {
-        errors << "device enabled is required and boolean; ";
-        valid = false;
-    }
-    if (!device.contains("polling_interval_seconds") ||
-        !device["polling_interval_seconds"].is_number_integer())
-    {
-        errors << "polling_interval_seconds is required and integer; ";
-        valid = false;
-    }
-    if (device.contains("polling_interval_seconds") &&
-        device["polling_interval_seconds"].is_number_integer())
-    {
-        const auto kPolling = device["polling_interval_seconds"].get<int>();
-        if (kPolling < kMinimumPollingSeconds || kPolling > kMaximumPollingSeconds)
-        {
-            errors << "polling_interval_seconds must be in [10,60]; ";
-            valid = false;
-        }
-    }
-    if (device.contains("port") && device["port"].is_number_integer())
-    {
-        const auto kPort = device["port"].get<int>();
-        if (kPort < kMinimumPort || kPort > kMaximumPort)
-        {
-            errors << "device port must be in [1,65535]; ";
-            valid = false;
-        }
-    }
-    if (hasUnknownDeviceKeys(device))
-    {
-        errors << "unknown device keys; ";
-        valid = false;
-    }
-    if (device.contains("type") && device["type"].is_string() &&
-        device["type"].get<std::string>() != "shelly_gen3")
-    {
-        errors << "unknown device type: " << device["type"].get<std::string>() << "; ";
-        valid = false;
+        errors << message;
     }
     return valid;
 }
 
-// The registry parser validates the complete array before constructing any devices.
-auto parseConfig(const nlohmann::json &json)
-    -> domain::Result<DeviceRegistryConfig> // NOLINT(readability-function-size)
+auto hasStringField(const nlohmann::json &device, std::string_view key) -> bool
+{
+    const auto field = device.find(std::string{key});
+    return field != device.end() && field->is_string();
+}
+
+auto hasIntegerField(const nlohmann::json &device, std::string_view key) -> bool
+{
+    const auto field = device.find(std::string{key});
+    return field != device.end() && field->is_number_integer();
+}
+
+auto hasBooleanField(const nlohmann::json &device, std::string_view key) -> bool
+{
+    const auto field = device.find(std::string{key});
+    return field != device.end() && field->is_boolean();
+}
+
+struct IntegerFieldRange
+{
+    std::string_view key_;
+    int minimum_;
+    int maximum_;
+    std::string_view error_;
+};
+
+auto validateIntegerRange(const nlohmann::json &device, std::ostringstream &errors,
+                          const IntegerFieldRange &range) -> bool
+{
+    if (!hasIntegerField(device, range.key_))
+    {
+        return true;
+    }
+    const auto value = device.at(std::string{range.key_}).get<int>();
+    return appendValidationError(value >= range.minimum_ && value <= range.maximum_, errors,
+                                 range.error_);
+}
+
+auto hasSupportedType(const nlohmann::json &device, std::ostringstream &errors) -> bool
+{
+    if (!device.contains("type") || !device["type"].is_string() ||
+        device["type"].get<std::string>() == "shelly_gen3")
+    {
+        return true;
+    }
+    errors << "unknown device type: " << device["type"].get<std::string>() << "; ";
+    return false;
+}
+
+class DeviceValidator
+{
+public:
+    DeviceValidator(const nlohmann::json &device, std::ostringstream &errors)
+        : device_(device), errors_(errors)
+    {
+    }
+
+    auto validate() -> bool
+    {
+        validateRequiredFields();
+        validateRanges();
+        validateAdditionalFields();
+        return valid_;
+    }
+
+private:
+    void validateRequiredFields()
+    {
+        requireString("id", "device id is required and string; ");
+        requireString("name", "device name is required and string; ");
+        requireString("host", "device host is required and string; ");
+        requireInteger("port", "device port is required and integer; ");
+        requireBoolean("enabled", "device enabled is required and boolean; ");
+        requireInteger("polling_interval_seconds",
+                       "polling_interval_seconds is required and integer; ");
+    }
+
+    void validateRanges()
+    {
+        checkRange({.key_ = "polling_interval_seconds",
+                    .minimum_ = kMinimumPollingSeconds,
+                    .maximum_ = kMaximumPollingSeconds,
+                    .error_ = "polling_interval_seconds must be in [10,60]; "});
+        checkRange({.key_ = "port",
+                    .minimum_ = kMinimumPort,
+                    .maximum_ = kMaximumPort,
+                    .error_ = "device port must be in [1,65535]; "});
+    }
+
+    void validateAdditionalFields()
+    {
+        valid_ &=
+            appendValidationError(!hasUnknownDeviceKeys(device_), errors_, "unknown device keys; ");
+        valid_ &= hasSupportedType(device_, errors_);
+    }
+
+    void requireString(std::string_view key, std::string_view message)
+    {
+        valid_ &= appendValidationError(hasStringField(device_, key), errors_, message);
+    }
+
+    void requireInteger(std::string_view key, std::string_view message)
+    {
+        valid_ &= appendValidationError(hasIntegerField(device_, key), errors_, message);
+    }
+
+    void requireBoolean(std::string_view key, std::string_view message)
+    {
+        valid_ &= appendValidationError(hasBooleanField(device_, key), errors_, message);
+    }
+
+    void checkRange(const IntegerFieldRange &range)
+    {
+        valid_ &= validateIntegerRange(device_, errors_, range);
+    }
+
+    const nlohmann::json &device_;
+    std::ostringstream &errors_;
+    bool valid_{true};
+};
+
+auto makeDeviceConfig(const nlohmann::json &device, const domain::DeviceId &id) -> DeviceConfig
+{
+    return DeviceConfig{
+        .id_ = id,
+        .name_ = device["name"].get<std::string>(),
+        .type_ = device["type"].get<std::string>(),
+        .host_ = device["host"].get<std::string>(),
+        .port_ = static_cast<std::uint16_t>(device["port"].get<int>()),
+        .enabled_ = device["enabled"].get<bool>(),
+        .pollingIntervalSeconds_ = device["polling_interval_seconds"].get<int>(),
+    };
+}
+
+struct DeviceParseState
+{
+    explicit DeviceParseState(std::ostringstream &errors) : errors_(errors) {}
+
+    std::vector<DeviceConfig> devices_;
+    std::unordered_set<std::string> ids_;
+    std::ostringstream &errors_;
+};
+
+auto registerDeviceId(std::string idText, DeviceParseState &state) -> bool
+{
+    if (state.ids_.contains(idText))
+    {
+        state.errors_ << "duplicate device id: " << idText << "; ";
+        return false;
+    }
+    state.ids_.insert(idText);
+    return true;
+}
+
+auto parseDeviceId(const nlohmann::json &device, DeviceParseState &state)
+    -> std::optional<domain::DeviceId>
+{
+    const auto idText = device["id"].get<std::string>();
+    if (!registerDeviceId(idText, state))
+    {
+        return std::nullopt;
+    }
+    const auto id = domain::makeDeviceId(idText);
+    if (!id.hasValue())
+    {
+        state.errors_ << "invalid device id: " << idText << "; ";
+        return std::nullopt;
+    }
+    return *id;
+}
+
+void appendDevice(const nlohmann::json &device, DeviceParseState &state)
+{
+    if (!DeviceValidator{device, state.errors_}.validate())
+    {
+        return;
+    }
+    const auto id = parseDeviceId(device, state);
+    if (id)
+    {
+        state.devices_.emplace_back(makeDeviceConfig(device, *id));
+    }
+}
+
+auto parseDevices(const nlohmann::json &array, std::ostringstream &errors)
+    -> std::vector<DeviceConfig>
+{
+    auto state = DeviceParseState{errors};
+    for (const auto &device : array)
+    {
+        appendDevice(device, state);
+    }
+    return std::move(state.devices_);
+}
+
+auto parseConfig(const nlohmann::json &json) -> domain::Result<DeviceRegistryConfig>
 {
     if (!json.is_object() || !json.contains("devices") || !json["devices"].is_array())
     {
         return validationFailure("devices must be an array");
     }
     auto errors = std::ostringstream{};
-    auto devices = std::vector<DeviceConfig>{};
-    auto ids = std::unordered_set<std::string>{};
-    for (const auto &device : json["devices"])
-    {
-        if (!parseDevice(device, errors))
-        {
-            continue;
-        }
-        const auto kIdText = device["id"].get<std::string>();
-        if (ids.contains(kIdText))
-        {
-            errors << "duplicate device id: " << kIdText << "; ";
-            continue;
-        }
-        ids.insert(kIdText);
-        const auto kId = domain::makeDeviceId(kIdText);
-        if (!kId.hasValue())
-        {
-            errors << "invalid device id: " << kIdText << "; ";
-            continue;
-        }
-        devices.emplace_back(DeviceConfig{
-            .id_ = *kId,
-            .name_ = device["name"].get<std::string>(),
-            .type_ = device["type"].get<std::string>(),
-            .host_ = device["host"].get<std::string>(),
-            .port_ = static_cast<std::uint16_t>(device["port"].get<int>()),
-            .enabled_ = device["enabled"].get<bool>(),
-            .pollingIntervalSeconds_ = device["polling_interval_seconds"].get<int>(),
-        });
-    }
+    auto devices = parseDevices(json["devices"], errors);
     if (!errors.str().empty())
     {
         return validationFailure(errors.str());
@@ -196,34 +304,25 @@ auto DeviceConfigLoader::loadFromFile(const std::string &path)
 
 DeviceRegistry::DeviceRegistry(std::vector<DeviceConfig> devices) : devices_(std::move(devices)) {}
 
-// Registry lookup is a short linear search over immutable configuration.
-auto DeviceRegistry::find(
-    const domain::DeviceId &deviceId) const // NOLINT(readability-function-size)
+auto DeviceRegistry::find(const domain::DeviceId &deviceId) const
     -> domain::Result<std::reference_wrapper<const DeviceConfig>>
 {
-    for (const auto &device : devices_)
+    const auto found =
+        std::find_if(devices_.begin(), devices_.end(), [&deviceId](const auto &device)
+                     { return device.id_.value() == deviceId.value(); });
+    if (found != devices_.end())
     {
-        if (device.id_.value() == deviceId.value())
-        {
-            return domain::Result<std::reference_wrapper<const DeviceConfig>>{std::cref(device)};
-        }
+        return domain::Result<std::reference_wrapper<const DeviceConfig>>{std::cref(*found)};
     }
     return domain::Result<std::reference_wrapper<const DeviceConfig>>{tl::make_unexpected(
         domain::Error{domain::ErrorCode::kUnknownDevice, "Unknown device: " + deviceId.value()})};
 }
 
-// Filtering enabled entries is intentionally a direct registry operation.
-auto DeviceRegistry::enabledDevices() const
-    -> std::vector<DeviceConfig> // NOLINT(readability-function-size)
+auto DeviceRegistry::enabledDevices() const -> std::vector<DeviceConfig>
 {
     auto enabled = std::vector<DeviceConfig>{};
-    for (const auto &device : devices_)
-    {
-        if (device.enabled_)
-        {
-            enabled.push_back(device);
-        }
-    }
+    std::copy_if(devices_.begin(), devices_.end(), std::back_inserter(enabled),
+                 [](const auto &device) { return device.enabled_; });
     return enabled;
 }
 
