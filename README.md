@@ -35,11 +35,13 @@ an x86_64 host.
 
 ## Project status
 
-Phase 1 tooling and the Phase 2 domain/application layers are implemented.
+Phase 1 tooling, Phase 2 domain/application layers, and the Phase 3
+infrastructure foundation are implemented.
 The domain provides validated device IDs, typed measurements, typed errors and
 results, plus switch and power-meter ports. The application layer provides
 device on/off, status, energy-measurement, and listing use cases.
+Infrastructure now includes the Curl HTTP transport, Shelly Gen3 client, and
+device configuration loader and registry.
 
-Infrastructure, heating automation, and the REST API are delivered in
-subsequent phases. The 100% line/function coverage gate is active for the
-implemented production code.
+Heating automation and the REST API are delivered in subsequent phases. The
+100% line/function coverage gate is active for the implemented production code.

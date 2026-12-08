@@ -13,7 +13,8 @@ enum class ErrorCode : std::uint8_t
     kDeviceUnreachable,
     kDeviceTimeout,
     kInvalidDeviceResponse,
-    kInvalidConfiguration
+    kInvalidConfiguration,
+    kUnknownDevice
 };
 
 class Error

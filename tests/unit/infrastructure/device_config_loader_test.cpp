@@ -9,7 +9,7 @@ namespace
 
 TEST(DeviceConfigLoader, ValidConfig_LoadsEnabledDevice)
 {
-    const auto kJson =
+    const auto *const kJson =
         R"({"devices":[{"id":"boiler","name":"Boiler","type":"shelly_gen3","host":"192.168.0.24","port":80,"enabled":true,"polling_interval_seconds":10}]})";
 
     const auto kResult = DeviceConfigLoader::loadFromString(kJson);
@@ -22,8 +22,8 @@ TEST(DeviceConfigLoader, ValidConfig_LoadsEnabledDevice)
 
 TEST(DeviceConfigLoader, DuplicateId_ReportsAllDuplicateValidationError)
 {
-    const auto kJson =
-        R"({"devices":[{"id":"boiler","name":"Boiler","type":"shelly_gen3","host":"x","port":80,"enabled":true,"polling_interval_seconds":10},{"id":"boiler","name":"Boiler 2","type":"other","host":"y","port":81,"enabled":true,"polling_interval_seconds":11}]})";
+    const auto *const kJson =
+        R"({"devices":[{"id":"boiler","name":"Boiler","type":"shelly_gen3","host":"x","port":80,"enabled":true,"polling_interval_seconds":10},{"id":"boiler","name":"Boiler 2","type":"shelly_gen3","host":"y","port":81,"enabled":true,"polling_interval_seconds":11}]})";
 
     const auto kResult = DeviceConfigLoader::loadFromString(kJson);
 
@@ -33,7 +33,7 @@ TEST(DeviceConfigLoader, DuplicateId_ReportsAllDuplicateValidationError)
 
 TEST(DeviceConfigLoader, InvalidPollingRange_ReportsRangeError)
 {
-    const auto kJson =
+    const auto *const kJson =
         R"({"devices":[{"id":"boiler","name":"Boiler","type":"shelly_gen3","host":"x","port":80,"enabled":true,"polling_interval_seconds":5}]})";
 
     const auto kResult = DeviceConfigLoader::loadFromString(kJson);
