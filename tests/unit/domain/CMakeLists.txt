@@ -1,6 +1,7 @@
 add_executable(ha_domain_tests device_id_test.cpp)
 target_compile_features(ha_domain_tests PRIVATE cxx_std_20)
 target_link_libraries(ha_domain_tests PRIVATE
+    ha::core
     GTest::gtest_main
     project_coverage
     project_sanitizers
