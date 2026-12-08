@@ -2,7 +2,8 @@
 set -eu
 
 base_ref=${1:-origin/main}
-subjects=$(git log --format=%s "$base_ref..HEAD")
+head_ref=${2:-HEAD}
+subjects=$(git log --format=%s "$base_ref..$head_ref")
 printf '%s\n' "$subjects" |
     while IFS= read -r subject; do
         if ! printf '%s\n' "$subject" |

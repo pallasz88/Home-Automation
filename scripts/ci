@@ -22,7 +22,9 @@ case "$task" in
         ;;
     commits)
         docker compose build dev
-        docker compose run --rm dev scripts/check-commits "$@"
+        docker compose run --rm dev sh -c \
+            'sh tests/scripts/check-commits_test.sh && scripts/check-commits "$@"' \
+            sh "$@"
         ;;
     *)
         printf 'Unsupported CI task: %s\n' "$task" >&2

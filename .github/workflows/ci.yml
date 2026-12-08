@@ -109,7 +109,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - run: scripts/ci commits origin/main
+      - env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci commits "$PR_BASE_SHA" "$PR_HEAD_SHA"
 
   ci-success:
     if: always()
