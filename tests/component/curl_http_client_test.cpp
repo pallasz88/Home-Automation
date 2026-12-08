@@ -113,5 +113,17 @@ TEST_F(CurlHttpClientComponentTest, RequestTimeout_ReturnsTypedTimeout)
     EXPECT_EQ(kResponse.error().code(), domain::ErrorCode::kDeviceTimeout);
 }
 
+TEST_F(CurlHttpClientComponentTest, InvalidTimeouts_ReturnTypedConfigurationError)
+{
+    const auto kClient = CurlHttpClient{};
+    auto kRequest = request("/get");
+    kRequest.timeouts_.connectTimeout_ = std::chrono::milliseconds{600};
+
+    const auto kResponse = kClient.send(kRequest);
+
+    ASSERT_FALSE(kResponse.hasValue());
+    EXPECT_EQ(kResponse.error().code(), domain::ErrorCode::kInvalidConfiguration);
+}
+
 } // namespace
 } // namespace ha::infrastructure
