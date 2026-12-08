@@ -35,7 +35,11 @@ an x86_64 host.
 
 ## Project status
 
-This repository currently contains the tooling foundation and smoke test.
-The 100% line/function coverage gate is active once production C++ sources are
-added; until then the coverage job reports that coverage is not applicable.
-Application features are delivered in the subsequent implementation phases.
+Phase 1 tooling and the Phase 2 domain/application layers are implemented.
+The domain provides validated device IDs, typed measurements, typed errors and
+results, plus switch and power-meter ports. The application layer provides
+device on/off, status, energy-measurement, and listing use cases.
+
+Infrastructure, heating automation, and the REST API are delivered in
+subsequent phases. The 100% line/function coverage gate is active for the
+implemented production code.
