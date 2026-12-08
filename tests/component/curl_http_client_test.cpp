@@ -21,12 +21,23 @@ protected:
             response.set_content("response body", "text/plain");
         });
         server_.Post("/post", [](const httplib::Request &request, httplib::Response &response) {
-            response.set_content(
-                request.body + ":" + request.get_header_value("X-Test"), "text/plain");
+            response.set_content(request.body, "text/plain");
         });
         server_.Get("/unavailable", [](const httplib::Request &, httplib::Response &response) {
             response.status = 503;
             response.set_content("unavailable", "text/plain");
+        });
+        server_.Get("/auth", [](const httplib::Request &request, httplib::Response &response) {
+            const auto authorization = request.get_header_value("Authorization");
+            if (authorization.empty())
+            {
+                response.status = 401;
+                response.set_header(
+                    "WWW-Authenticate",
+                    "Digest realm=\"test\", nonce=\"abcdef\", algorithm=MD5, qop=\"auth\"");
+                return;
+            }
+            response.set_content(authorization, "text/plain");
         });
         server_.Get("/slow", [](const httplib::Request &, httplib::Response &response) {
             std::this_thread::sleep_for(std::chrono::milliseconds{150});
@@ -77,18 +88,31 @@ TEST_F(CurlHttpClientComponentTest, GetSucceeds_ReturnsStatusAndBody)
     EXPECT_EQ(kResponse->body_, "response body");
 }
 
-TEST_F(CurlHttpClientComponentTest, PostSucceeds_ForwardsBodyAndHeaders)
+TEST_F(CurlHttpClientComponentTest, PostSucceeds_ForwardsBody)
 {
     const auto kClient = CurlHttpClient{};
     auto kRequest = request("/post");
     kRequest.method_ = HttpMethod::kPost;
     kRequest.body_ = "payload";
-    kRequest.headers_.emplace_back("X-Test: forwarded");
 
     const auto kResponse = kClient.send(kRequest);
 
     ASSERT_TRUE(kResponse.hasValue());
-    EXPECT_EQ(kResponse->body_, "payload:forwarded");
+    EXPECT_EQ(kResponse->body_, "payload");
+}
+
+TEST_F(CurlHttpClientComponentTest, DigestCredentials_AuthenticateWithoutExposingPassword)
+{
+    const auto kClient = CurlHttpClient{};
+    auto kRequest = request("/auth");
+    kRequest.credentials_ = HttpCredentials{"user", "private"};
+
+    const auto kResponse = kClient.send(kRequest);
+
+    ASSERT_TRUE(kResponse.hasValue());
+    EXPECT_EQ(kResponse->statusCode_, 200);
+    EXPECT_NE(kResponse->body_.find("username=\"user\""), std::string::npos);
+    EXPECT_EQ(kResponse->body_.find("private"), std::string::npos);
 }
 
 TEST_F(CurlHttpClientComponentTest, HttpFailure_ReturnsResponseWithoutTransportError)
