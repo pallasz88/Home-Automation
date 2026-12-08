@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+git ls-files -z -- '*.cpp' '*.hpp' '*.h' |
+    xargs -0 -r clang-format-19 --dry-run --Werror
+scripts/check-editorconfig

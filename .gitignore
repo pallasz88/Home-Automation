@@ -1,0 +1,12 @@
+/build/
+/coverage/
+/out/
+/.cache/
+/.conan2/
+/CMakeUserPresets.json
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+compile_commands.json
+.DS_Store

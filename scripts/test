@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+preset=${1:-debug}
+scripts/build "$preset"
+ctest --preset "$preset"

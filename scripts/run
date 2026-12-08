@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+printf '%s\n' 'The service executable is added in a later implementation phase.' >&2
+exit 2

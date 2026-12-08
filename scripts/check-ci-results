@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+for result in "$@"; do
+    if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+        printf 'Required CI job did not succeed: %s\n' "$result" >&2
+        exit 1
+    fi
+done

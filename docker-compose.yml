@@ -1,0 +1,16 @@
+services:
+  dev:
+    image: home-automation-dev
+    build:
+      context: .
+      target: dev
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - ${CONAN_CACHE_PATH:-conan-cache}:/root/.conan2
+    init: true
+    command: ["bash"]
+
+volumes:
+  conan-cache:
+    name: home-automation-conan-235

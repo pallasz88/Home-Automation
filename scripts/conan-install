@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+preset=${1:-debug}
+build_profile=conan/profiles/linux-clang-debug
+
+case "$preset" in
+    debug)
+        host_profile=conan/profiles/linux-clang-debug
+        output_folder=build/debug
+        ;;
+    release)
+        host_profile=conan/profiles/linux-clang-release
+        build_profile=$host_profile
+        output_folder=build/release
+        ;;
+    coverage)
+        host_profile=conan/profiles/linux-clang-debug
+        output_folder=build/coverage
+        ;;
+    asan-ubsan)
+        host_profile=conan/profiles/linux-clang-debug
+        output_folder=build/asan-ubsan
+        ;;
+    tsan)
+        host_profile=conan/profiles/linux-clang-debug
+        output_folder=build/tsan
+        ;;
+    arm64-release)
+        host_profile=conan/profiles/linux-arm64-release
+        build_profile=conan/profiles/linux-clang-release
+        output_folder=build/arm64-release
+        ;;
+    *)
+        printf 'Unknown Conan preset: %s\n' "$preset" >&2
+        exit 2
+        ;;
+esac
+
+# Conan appends preset includes here; each preset must configure against only its own layout.
+rm -f CMakeUserPresets.json
+conan install . \
+    --lockfile=conan.lock \
+    --build=missing \
+    --output-folder="$output_folder" \
+    --profile:host="$host_profile" \
+    --profile:build="$build_profile"

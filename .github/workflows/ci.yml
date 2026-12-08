@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONAN_CACHE_PATH: ${{ github.workspace }}/.cache/conan
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/conan
+          key: ${{ runner.os }}-conan-${{ hashFiles('conan.lock', 'conan/profiles/**') }}
+      - run: scripts/ci check-format
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONAN_CACHE_PATH: ${{ github.workspace }}/.cache/conan
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/conan
+          key: ${{ runner.os }}-conan-${{ hashFiles('conan.lock', 'conan/profiles/**') }}
+      - run: scripts/ci lint
+
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, asan-ubsan, tsan]
+    env:
+      CONAN_CACHE_PATH: ${{ github.workspace }}/.cache/conan
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/conan
+          key: ${{ runner.os }}-conan-${{ hashFiles('conan.lock', 'conan/profiles/**') }}
+      - run: scripts/ci test "${{ matrix.preset }}"
+
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CONAN_CACHE_PATH: ${{ github.workspace }}/.cache/conan
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/conan
+          key: ${{ runner.os }}-conan-${{ hashFiles('conan.lock', 'conan/profiles/**') }}
+      - run: scripts/ci coverage
+      - run: scripts/coverage-summary >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-reports
+          path: coverage/
+
+  conan-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CONAN_CACHE_PATH: ${{ github.workspace }}/.cache/conan
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/conan
+          key: ${{ runner.os }}-conan-${{ hashFiles('conan.lock', 'conan/profiles/**') }}
+      - run: scripts/ci lock
+
+  workflows-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONAN_CACHE_PATH: ${{ github.workspace }}/.cache/conan
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/conan
+          key: ${{ runner.os }}-conan-${{ hashFiles('conan.lock', 'conan/profiles/**') }}
+      - run: scripts/ci actionlint
+
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - run: scripts/ci commits origin/main
+
+  ci-success:
+    if: always()
+    needs: [format, lint, build-test, coverage, conan-lock, workflows-lint, commits]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - env:
+          FORMAT: ${{ needs.format.result }}
+          LINT: ${{ needs.lint.result }}
+          BUILD_TEST: ${{ needs.build-test.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+          CONAN_LOCK: ${{ needs.conan-lock.result }}
+          WORKFLOWS_LINT: ${{ needs.workflows-lint.result }}
+          COMMITS: ${{ needs.commits.result }}
+        run: scripts/ci check-ci-results "$FORMAT" "$LINT" "$BUILD_TEST" "$COVERAGE" "$CONAN_LOCK" "$WORKFLOWS_LINT" "$COMMITS"
