@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
 
+sh tests/scripts/conan_install_test.sh
 scripts/conan-install debug
 git diff --exit-code -- conan.lock
