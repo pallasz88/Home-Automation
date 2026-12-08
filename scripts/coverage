@@ -1,15 +1,16 @@
 #!/bin/sh
 set -eu
 
-scripts/test coverage
 mkdir -p coverage
+rm -f coverage/not-applicable.txt coverage/summary.md
+scripts/test coverage
 if [ -z "$(find src -type f -name '*.cpp' -print -quit 2>/dev/null)" ]; then
     printf '%s\n' 'Coverage gate not applicable: no production C++ sources exist yet.' \
         > coverage/not-applicable.txt
+    scripts/coverage-summary > coverage/summary.md
     exit 0
 fi
 
-rm -f coverage/not-applicable.txt
 gcovr \
     --gcov-executable 'llvm-cov-19 gcov' \
     --root . \
@@ -21,3 +22,4 @@ gcovr \
     --html-details coverage/index.html \
     --fail-under-line 100 \
     --fail-under-function 100
+scripts/coverage-summary > coverage/summary.md

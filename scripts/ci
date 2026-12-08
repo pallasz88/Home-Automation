@@ -5,7 +5,7 @@ task=${1:-}
 shift || true
 
 case "$task" in
-    build | test | coverage | lint | check-format | lock | actionlint | check-ci-results)
+    build | test | lint | check-format | lock | actionlint | check-ci-results)
         docker compose build dev
         if [ "$task" = "test" ] && [ "${1:-}" = "tsan" ]; then
             conan_cache=${CONAN_CACHE_PATH:-home-automation-conan-235}
@@ -19,6 +19,11 @@ case "$task" in
         else
             docker compose run --rm dev "scripts/$task" "$@"
         fi
+        ;;
+    coverage)
+        docker compose build dev
+        docker compose run --rm dev sh -c \
+            'scripts/coverage && sh tests/scripts/coverage_summary_test.sh'
         ;;
     commits)
         docker compose build dev
