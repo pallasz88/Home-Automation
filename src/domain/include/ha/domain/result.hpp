@@ -20,6 +20,11 @@ public:
         return value_.has_value();
     }
 
+    [[nodiscard]] auto operator*() const noexcept -> const T &
+    {
+        return value_.operator*();
+    }
+
     [[nodiscard]] auto operator->() const noexcept -> const T *
     {
         return value_.operator->();

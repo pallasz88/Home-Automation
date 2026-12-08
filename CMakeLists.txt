@@ -40,6 +40,7 @@ elseif(NOT HA_SANITIZER STREQUAL "none")
 endif()
 
 add_subdirectory(src/domain)
+add_subdirectory(src/application)
 
 if(BUILD_TESTING)
     find_package(GTest REQUIRED CONFIG)
